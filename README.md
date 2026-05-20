@@ -10,6 +10,22 @@ The active kernel tree is `linux/` on branch `samsung-j7xelte`. U-Boot work is i
 
 Bring up U-Boot far enough to get reliable serial logs through the USB/MUIC UART path, then enable USB device controller support so fastboot can become the quick iteration path.
 
+## Current Test Path
+
+Build a S-Boot-loadable U-Boot image using the Linux-tree J7xelte DTB:
+
+```sh
+./build-uboot-bootimg.sh
+```
+
+Flash the raw BOOT image with Heimdall:
+
+```sh
+heimdall flash --BOOT out/j7xelte/j7xelte-u-boot.img
+```
+
+For Odin, use `out/j7xelte/j7xelte-u-boot-odin.tar.md5` as the AP payload.
+
 ## Status Legend
 
 | Status | Meaning |
@@ -24,9 +40,9 @@ Bring up U-Boot far enough to get reliable serial logs through the USB/MUIC UART
 | Area | Hardware / IP | Status | Notes |
 | --- | --- | --- | --- |
 | SoC | Samsung Exynos 7870 | Initial | Mainline support exists for related Exynos 7870 / Exynos 7 code paths. Board-specific facts still need downstream confirmation. |
-| Boot chain | Samsung S-Boot -> U-Boot or chain-load path | Unknown | Do not replace S-Boot until the boot chain and recovery path are understood. |
-| UART | USB connector via MUIC serial path | Known | User has a compatible USB serial dongle. First milestone is useful bootloader logs. |
-| USB device / fastboot | Exynos USB device controller | Unknown | Desired first major iteration accelerator after serial. |
+| Boot chain | Samsung S-Boot -> U-Boot in BOOT image | Working | S-Boot chain-loads the generated BOOT image and reaches the U-Boot menu. Do not replace S-Boot. |
+| UART | USB connector via MUIC serial path | Working | S-Boot and U-Boot UART logs are captured at 115200. |
+| USB device / fastboot | Exynos USB device controller plus S2MU005 MUIC | Working | U-Boot switches the MUIC D+/D- path from UART to USB before fastboot; host `fastboot getvar all` succeeds. |
 | Downstream oracle | Samsung GPL / close derivatives | Initial | See `research/downstream-sources.md`. |
 
 ## Useful Files
@@ -38,5 +54,6 @@ Bring up U-Boot far enough to get reliable serial logs through the USB/MUIC UART
 | `STATUS.md` | Detailed implementation state and next-work notes. |
 | `research/downstream-sources.md` | Candidate downstream source oracles. |
 | `research/boot-uboot.md` | Bootloader, UART, USB gadget, and fastboot notes. |
+| `build-uboot-bootimg.sh` | Builds the first U-Boot BOOT/Odin artifacts from `u-boot/` plus the Linux-tree J7xelte DTB. |
 | `linux/` | Mainline Linux checkout. |
 | `u-boot/` | U-Boot checkout. |
