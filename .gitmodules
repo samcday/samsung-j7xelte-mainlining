@@ -1,0 +1,6 @@
+[submodule "linux"]
+	path = linux
+	url = git@github.com:samcday/linux.git
+[submodule "u-boot"]
+	path = u-boot
+	url = git@github.com:samcday/u-boot.git
