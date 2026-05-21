@@ -22,8 +22,16 @@ Downstream source breadcrumbs from `jcadduono/android_kernel_samsung_exynos7870`
 - `include/linux/muic/s2mu005-muic.h:147-158` documents `SW_CTRL` D-/D+ routing bits: open `0x00`, USB `0x24`, UART `0x48`.
 - `drivers/muic/s2mu005-muic.c:697-707` updates only the D-/D+ bits while preserving `SW_CTRL[1:0]`; `drivers/muic/s2mu005-muic.c:734-741` uses `MANSW_USB` for USB attach.
 
-U-Boot now patches the generated external DTB copy to set `/soc@0/i2c@13870000` to `status = "okay"` and runs `s2mu005_muic_usb` before fastboot on `samsung,j7xelte`. That command writes MUIC `CTRL1 = 0x13`, then changes `SW_CTRL` D-/D+ bits from UART (`0x48`) to USB (`0x24`) while preserving the low two bits.
+The Linux J7xelte DTS now enables `i2c4` at `/soc@0/i2c@13870000` so the same canonical DTB can be consumed by U-Boot with `EXT_DTB`. U-Boot runs `s2mu005_muic_usb` before fastboot on `samsung,j7xelte`. That command writes MUIC `CTRL1 = 0x13`, then changes `SW_CTRL` D-/D+ bits from UART (`0x48`) to USB (`0x24`) while preserving the low two bits.
 
 Hardware result: this fixes host enumeration. After selecting fastboot from U-Boot with the UART jig attached, the host `fastboot getvar all` succeeds over a normal USB cable and reports product `samsung-j7xelte`, platform `exynos7870`, serial `520390c4ee8a746`, and `max-download-size: 0x07000000`.
 
 Follow-up hardware result: a no-MUIC-switch U-Boot variant still does not enumerate in fastboot, even when booting from a fully powered-off state with the battery removed and a regular USB cable attached. The S2MU005 must be explicitly switched into USB/PHY mode for U-Boot fastboot on this board.
+
+Live U-Boot fastboot readback after the switch shows `i2c dev 2; i2c md 0x3d 0xb2 4` returning `00b2: 13 00 00 24`, confirming `CTRL1 = 0x13` and `SW_CTRL = 0x24` while fastboot is enumerated.
+
+## Storage And Power Snapshot
+
+Live U-Boot fastboot diagnostics show eMMC `mmc@13540000` as MMC 5.0 HS200 at 200 MHz, 14.7 GiB, 4-bit bus, device name `AJNB3R`, with 4 MiB boot partitions and 4 MiB RPMB. `mmc@13550000` is the non-removable Wi-Fi SDIO function with `brcm,bcm43430a1-fmac`; `mmc@13560000` is the external SD slot and currently produces the expected no-card voltage-select warning.
+
+Regulator readback through `pmic@66` shows the S2MPS15-style rails are visible in U-Boot. Most configured rails are enabled; `vdd_ldo32` is disabled, and `vdd_fixed_mmc2` is enabled at 2.8 V.

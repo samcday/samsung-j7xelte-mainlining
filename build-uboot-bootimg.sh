@@ -73,13 +73,17 @@ make -C "$ROOT/linux" O="$LINUX_O" \
 	ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
 	exynos/exynos7870-j7xelte.dtb
 
+if [ ! -s "$LINUX_DTB" ]; then
+	printf 'missing Linux DTB after build: %s\n' "$LINUX_DTB" >&2
+	exit 1
+fi
+
 install -m 0644 "$LINUX_DTB" "$SBOOT_DTB"
 fdtput -t u "$SBOOT_DTB" / model_info-chip 7870
 fdtput -t s "$SBOOT_DTB" / model_info-platform android
 fdtput -t s "$SBOOT_DTB" / model_info-subtype samsung
 fdtput -t u "$SBOOT_DTB" / model_info-hw_rev "$HW_REV"
 fdtput -t u "$SBOOT_DTB" / model_info-hw_rev_end "$HW_REV_END"
-fdtput -t s "$SBOOT_DTB" /soc@0/i2c@13870000 status okay
 
 if [ -z "${DTBTOOL:-}" ]; then
 	DTBTOOL=$(get_dtbtool)
@@ -92,7 +96,8 @@ make -C "$ROOT/u-boot" O="$UBOOT_O" \
 
 "$ROOT/u-boot/scripts/kconfig/merge_config.sh" -m -O "$UBOOT_O" \
 	"$UBOOT_O/.config" \
-	"$ROOT/u-boot/board/samsung/exynos-mobile/debug-exynos7870.config"
+	"$ROOT/u-boot/board/samsung/exynos-mobile/debug-exynos7870.config" \
+	"$ROOT/u-boot/board/samsung/exynos-mobile/fastboot-dev.config"
 
 make -C "$ROOT/u-boot" O="$UBOOT_O" \
 	ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" \
@@ -100,7 +105,7 @@ make -C "$ROOT/u-boot" O="$UBOOT_O" \
 
 make -C "$ROOT/u-boot" O="$UBOOT_O" \
 	ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" \
-	EXT_DTB="$SBOOT_DTB" \
+	EXT_DTB="$LINUX_DTB" \
 	-j"$JOBS" u-boot-nodtb.bin
 
 python3 - "$UBOOT_O/u-boot-nodtb.bin" "$DTB_IMG" "$BOOT_IMG" <<'PY'

@@ -8,7 +8,7 @@ The active kernel tree is `linux/` on branch `samsung-j7xelte`. U-Boot work is i
 
 ## Current Goal
 
-Bring up U-Boot far enough to get reliable serial logs through the USB/MUIC UART path, then enable USB device controller support so fastboot can become the quick iteration path.
+Use U-Boot fastboot as the quick iteration path for kernel and bootloader bring-up, while keeping Samsung S-Boot as the primary loader.
 
 ## Current Test Path
 
@@ -26,6 +26,12 @@ heimdall flash --BOOT out/j7xelte/j7xelte-u-boot.img
 
 For Odin, use `out/j7xelte/j7xelte-u-boot-odin.tar.md5` as the AP payload.
 
+When multiple fastboot devices are connected, scope host commands to this device:
+
+```sh
+fastboot -s 520390c4ee8a746 getvar product
+```
+
 ## Status Legend
 
 | Status | Meaning |
@@ -40,7 +46,7 @@ For Odin, use `out/j7xelte/j7xelte-u-boot-odin.tar.md5` as the AP payload.
 | Area | Hardware / IP | Status | Notes |
 | --- | --- | --- | --- |
 | SoC | Samsung Exynos 7870 | Initial | Mainline support exists for related Exynos 7870 / Exynos 7 code paths. Board-specific facts still need downstream confirmation. |
-| Boot chain | Samsung S-Boot -> U-Boot in BOOT image | Working | S-Boot chain-loads the generated BOOT image and reaches the U-Boot menu. Do not replace S-Boot. |
+| Boot chain | Samsung S-Boot -> U-Boot in BOOT image | Working | S-Boot chain-loads the generated BOOT image. Development artifacts currently autoboot into U-Boot fastboot. Do not replace S-Boot. |
 | UART | USB connector via MUIC serial path | Working | S-Boot and U-Boot UART logs are captured at 115200. |
 | USB device / fastboot | Exynos USB device controller plus S2MU005 MUIC | Working | U-Boot switches the MUIC D+/D- path from UART to USB before fastboot; host `fastboot getvar all` succeeds. |
 | Downstream oracle | Samsung GPL / close derivatives | Initial | See `research/downstream-sources.md`. |

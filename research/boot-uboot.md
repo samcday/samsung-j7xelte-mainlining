@@ -59,8 +59,10 @@ Interpretation: basic serial logging is proven before U-Boot work. Initial U-Boo
 - Builds Linux `exynos/exynos7870-j7xelte.dtb` from `linux/` with `ARCH=arm64` and `defconfig` into `out/j7xelte/linux-build/`.
 - Copies that DTB to `out/j7xelte/exynos7870-j7xelte-sboot.dtb` and patches only S-Boot DTBH metadata with `fdtput`: `model_info-chip = <7870>`, `model_info-platform = "android"`, `model_info-subtype = "samsung"`, `model_info-hw_rev = <6>`, and `model_info-hw_rev_end = <6>`.
 - Wraps the patched DTB copy with `dtbTool-exynos`; if no system `dtbTool-exynos` exists, the helper builds it under `out/j7xelte/tools/` against the kernel tree's bundled libfdt sources.
-- Builds `u-boot/` with `exynos-mobile_defconfig`, merges `board/samsung/exynos-mobile/debug-exynos7870.config`, and emits `out/j7xelte/u-boot-build/u-boot-nodtb.bin`.
+- Builds `u-boot/` with `exynos-mobile_defconfig`, merges `board/samsung/exynos-mobile/debug-exynos7870.config` and `board/samsung/exynos-mobile/fastboot-dev.config`, passes `EXT_DTB` as the Linux-built `exynos7870-j7xelte.dtb`, and emits `out/j7xelte/u-boot-build/u-boot-nodtb.bin`.
 - Writes a legacy Samsung/Android boot image with the old header-v0 `dt_size` field and DTBH section after the kernel, then appends `SEANDROIDENFORCE`.
+
+The DTBH copy at `out/j7xelte/exynos7870-j7xelte-sboot.dtb` is only for S-Boot selection metadata (`model_info-*`). U-Boot consumes the canonical Linux-built DTB through `EXT_DTB`; board hardware tweaks needed by U-Boot should therefore go into the Linux DTS, not into ad-hoc `fdtput` mutations of the U-Boot control DTB.
 
 Current outputs:
 
@@ -114,6 +116,7 @@ Second diagnostic artifact changes:
 - `fastbootcmd` now prints that fastboot is waiting for a host and can be interrupted with Ctrl+C.
 - `board/samsung/exynos-mobile/debug-exynos7870.config` enables diagnostic commands: `clk`, `efidebug`, `ext4`, `fat`, `gpt`, `i2c`, `mmc`, `part`, `pmic`, and `regulator`.
 - `board/samsung/exynos-mobile/debug-exynos7870.config` enables fastboot remote diagnostics with `CONFIG_FASTBOOT_OEM_RUN=y`, `CONFIG_FASTBOOT_CMD_OEM_CONSOLE=y`, and console recording (`CONFIG_CONSOLE_RECORD=y`, `CONFIG_CONSOLE_RECORD_OUT_SIZE=0x6000`).
+- `board/samsung/exynos-mobile/fastboot-dev.config` enables `CONFIG_EXYNOS_MOBILE_FASTBOOT_DEV=y`, making the development artifact default to `bootcmd=run fastbootcmd; bootmenu` while leaving the normal board environment's EFI/menu path available when that fragment is not merged.
 
 ## MUIC Fastboot Test Artifact
 
@@ -151,3 +154,18 @@ With the OEM fastboot diagnostic options enabled, live U-Boot commands can be ru
 fastboot oem run:'version'
 fastboot oem console
 ```
+
+Live fastboot diagnostics after fixing the stale IN-request dequeue show:
+
+- `fastboot oem console` reliably returns `oem run` output for small and medium commands. A full `dm tree` overflows the `CONFIG_CONSOLE_RECORD_OUT_SIZE=0x6000` buffer; U-Boot commit `33ee1e9d380` adds `fastboot oem console-reset` to clear that state without rebooting.
+- Hardware result with the fastboot-dev artifact flashed to BOOT: after `fastboot -s 520390c4ee8a746 flash boot out/j7xelte/j7xelte-u-boot.img` and `fastboot -s 520390c4ee8a746 reboot`, the device returned to U-Boot fastboot without button input. The running build reported `U-Boot 2026.07-rc2-00068-g33ee1e9d3804-dirty`.
+- `fastboot -s 520390c4ee8a746 oem console-reset` was live-tested after intentionally overflowing the recorder with `dm tree`; it cleared the overflow and subsequent `oem run:'version'` output was readable through `oem console`.
+- The running test artifact reports `U-Boot 2026.07-rc2-00066-g0a640683bda6-dirty`; it was built from the uncommitted fastboot dequeue patch, before the patch was committed.
+- `bdinfo` reports `fdt_blob = 0xbdf14360`, `relocaddr = 0xbff3c000`, framebuffer `0x67000000`, and the same two DRAM banks: `0x40000000..0x7e3fffff` and `0x80000000..0xbfffffff`.
+- S-Boot `/chosen` data is preserved in the control FDT. It includes `stdout-path = "/soc@0/serial@13820000"`, board `revision = <6>`, serial words, full Samsung Android bootargs, and simple framebuffer `0x67000000` at 720x1280 with stride `0xb40` and format `a8r8g8b8`.
+- `mmc@13540000` is healthy as eMMC: device name `AJNB3R`, MMC 5.0, HS200 at 200 MHz, 14.7 GiB, 4-bit bus, 4 MiB boot partitions, and 4 MiB RPMB.
+- The eMMC GPT has 24 partitions. BOOT is partition 10, RECOVERY 11, SYSTEM 20, CACHE 21, HIDDEN 22, CP_DEBUG 23, and USERDATA 24. U-Boot partition selectors are hexadecimal, so USERDATA is `mmc 0:18`.
+- `blkmap info` shows a 11.2 GiB pseudo-disk mapped over USERDATA, but `part list blkmap 0` reports `Unknown partition table type 0`; USERDATA itself is ext4 with only `lost+found/` and `media/` at the root in this test state.
+- EFI boot manager currently has two generated entries, `mmc 0` and `blkmap 0`, and both fail because there is no EFI boot payload in the scanned locations.
+- `i2c bus` shows PMIC `pmic@66` on `i2c@10510000`, S2MU005 as `generic_3d` on `i2c@13870000`, and an unprobed `i2c@13840000`.
+- `dm uclass` confirms the key live devices: serial `serial@13820000`, eMMC/SDIO/SD `mmc@13540000..13560000`, USB PHY `phy@135c0000`, pinctrl banks including `pinctrl@139f0000`, and gpio keys.
