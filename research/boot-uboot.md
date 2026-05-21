@@ -70,12 +70,12 @@ Current outputs:
 
 Current sanity checks from the generated image:
 
-- Kernel payload size: `774168` bytes.
+- Kernel payload size: `775896` bytes.
 - Legacy DTBH size in boot header: `36864` bytes.
 - Kernel load address: `0x10008000`.
 - Tags address: `0x10000100`.
 - Page size: `2048`.
-- BOOT image SHA-256: `e51e80f559c99e265a21996f74bcb79f18671572734a3eb86b2f43f39eb0f935`.
+- BOOT image SHA-256: `6aa363b39aa9cdebf4f64f60b0f28d3cb611cdaa1fd2d06bfd94d96e56abdd64`.
 
 Flash command for the first BOOT-partition test:
 
@@ -113,6 +113,7 @@ Second diagnostic artifact changes:
 - `board/samsung/exynos-mobile/exynos-mobile.env` no longer calls missing command `pause` from `bootcmd`; failed EFI boot falls back directly to `bootmenu`.
 - `fastbootcmd` now prints that fastboot is waiting for a host and can be interrupted with Ctrl+C.
 - `board/samsung/exynos-mobile/debug-exynos7870.config` enables diagnostic commands: `clk`, `efidebug`, `ext4`, `fat`, `gpt`, `i2c`, `mmc`, `part`, `pmic`, and `regulator`.
+- `board/samsung/exynos-mobile/debug-exynos7870.config` enables fastboot remote diagnostics with `CONFIG_FASTBOOT_OEM_RUN=y`, `CONFIG_FASTBOOT_CMD_OEM_CONSOLE=y`, and console recording (`CONFIG_CONSOLE_RECORD=y`, `CONFIG_CONSOLE_RECORD_OUT_SIZE=0x6000`).
 
 ## MUIC Fastboot Test Artifact
 
@@ -141,3 +142,12 @@ Hardware result: fastboot enumeration works after the MUIC switch. Host output f
 ```
 
 Conclusion: the Exynos DWC3/fastboot path was functional enough to enumerate; the blocker was physical connector routing through S2MU005. The successful test path is to boot with the UART jig for logs/menu access, select fastboot, let U-Boot switch S2MU005 D+/D- to USB, then use a normal USB cable for host fastboot.
+
+Follow-up hardware result: a one-off build with `prefastbootcmd=true` and no `s2mu005_muic_usb` call did not enumerate in fastboot even from a fully powered-off, battery-removed start with a regular USB cable. Treat explicit S2MU005 USB routing as mandatory on this device before U-Boot fastboot.
+
+With the OEM fastboot diagnostic options enabled, live U-Boot commands can be run and their output can be drained through fastboot, for example:
+
+```sh
+fastboot oem run:'version'
+fastboot oem console
+```

@@ -25,3 +25,5 @@ Downstream source breadcrumbs from `jcadduono/android_kernel_samsung_exynos7870`
 U-Boot now patches the generated external DTB copy to set `/soc@0/i2c@13870000` to `status = "okay"` and runs `s2mu005_muic_usb` before fastboot on `samsung,j7xelte`. That command writes MUIC `CTRL1 = 0x13`, then changes `SW_CTRL` D-/D+ bits from UART (`0x48`) to USB (`0x24`) while preserving the low two bits.
 
 Hardware result: this fixes host enumeration. After selecting fastboot from U-Boot with the UART jig attached, the host `fastboot getvar all` succeeds over a normal USB cable and reports product `samsung-j7xelte`, platform `exynos7870`, serial `520390c4ee8a746`, and `max-download-size: 0x07000000`.
+
+Follow-up hardware result: a no-MUIC-switch U-Boot variant still does not enumerate in fastboot, even when booting from a fully powered-off state with the battery removed and a regular USB cable attached. The S2MU005 must be explicitly switched into USB/PHY mode for U-Boot fastboot on this board.
