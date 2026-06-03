@@ -165,7 +165,18 @@ Live fastboot diagnostics after fixing the stale IN-request dequeue show:
 - S-Boot `/chosen` data is preserved in the control FDT. It includes `stdout-path = "/soc@0/serial@13820000"`, board `revision = <6>`, serial words, full Samsung Android bootargs, and simple framebuffer `0x67000000` at 720x1280 with stride `0xb40` and format `a8r8g8b8`.
 - `mmc@13540000` is healthy as eMMC: device name `AJNB3R`, MMC 5.0, HS200 at 200 MHz, 14.7 GiB, 4-bit bus, 4 MiB boot partitions, and 4 MiB RPMB.
 - The eMMC GPT has 24 partitions. BOOT is partition 10, RECOVERY 11, SYSTEM 20, CACHE 21, HIDDEN 22, CP_DEBUG 23, and USERDATA 24. U-Boot partition selectors are hexadecimal, so USERDATA is `mmc 0:18`.
-- `blkmap info` shows a 11.2 GiB pseudo-disk mapped over USERDATA, but `part list blkmap 0` reports `Unknown partition table type 0`; USERDATA itself is ext4 with only `lost+found/` and `media/` at the root in this test state.
+- `blkmap info` shows a 11.2 GiB pseudo-disk mapped over USERDATA, but `part list blkmap 0` reports `Unknown partition table type 0` because the blkmap exposes the USERDATA partition as a raw pseudo-disk.
 - EFI boot manager currently has two generated entries, `mmc 0` and `blkmap 0`, and both fail because there is no EFI boot payload in the scanned locations.
 - `i2c bus` shows PMIC `pmic@66` on `i2c@10510000`, S2MU005 as `generic_3d` on `i2c@13870000`, and an unprobed `i2c@13840000`.
 - `dm uclass` confirms the key live devices: serial `serial@13820000`, eMMC/SDIO/SD `mmc@13540000..13560000`, USB PHY `phy@135c0000`, pinctrl banks including `pinctrl@139f0000`, and gpio keys.
+
+## USERDATA Linux Handoff
+
+The UART handoff flow now uses a flashable USERDATA filesystem image instead of per-file `fastboot stage` plus `ext4write` commands:
+
+- `build-userdata-linux-img.sh` creates `out/j7xelte/j7xelte-userdata-linux.img.raw` as a 96 MiB ext4 filesystem labeled `j7xelte-linux`, then converts it to sparse Android format at `out/j7xelte/j7xelte-userdata-linux.img`.
+- The image contains `/boot/Image`, `/boot/initrd.gz`, and `/boot/exynos7870-j7xelte.dtb`.
+- Live fastboot sanity checks report `partition-size:userdata = 0x00000002cf400000`, `partition-type:userdata = ext4`, and `max-download-size = 0x07000000`.
+- Live U-Boot GPT output reports USERDATA as partition 24, start LBA `0x006dc800`, end LBA `0x01d567ff`. This is safely larger than the 96 MiB test filesystem image.
+- `fastboot -s 520390c4ee8a746 flash userdata out/j7xelte/j7xelte-userdata-linux.img` succeeded. After rebooting into the newly flashed U-Boot, `ls blkmap 0 /boot` showed `Image` at `43182592` bytes, `exynos7870-j7xelte.dtb` at `33944` bytes, and `initrd.gz` at `542` bytes.
+- `u-boot/board/samsung/exynos-mobile/exynos-mobile.env` exposes manual `userdata_boot`, which loads those three `/boot` files from `blkmap 0` and runs `booti`. The fastboot-dev `bootcmd` remains `run fastbootcmd; bootmenu`, so Linux boot is explicit via UART prompt or boot menu, not automatic. `bootdelay=2` leaves a short UART interrupt window before `fastbootcmd` switches the S2MU005 MUIC path back to USB.
